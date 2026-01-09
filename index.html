@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Kriptografi Lengkap - Muhammad Rafi Aldan Pratama</title>
+
+<style>
+body{
+    font-family: "Segoe UI", sans-serif;
+    background:#eef3ff;
+    margin:0;
+    padding:20px;
+}
+h1{text-align:center;}
+.container{
+    display:flex;
+    gap:20px;
+}
+.panel{
+    background:#fff;
+    padding:15px;
+    border-radius:8px;
+    width:50%;
+}
+textarea,input,select,button{
+    width:100%;
+    margin:6px 0;
+    padding:8px;
+}
+button{
+    background:#0b61d8;
+    color:white;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+}
+button.secondary{background:#555;}
+.hidden{display:none;}
+.grid2{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:5px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Kriptografi Lengkap<br>
+<small>MUHAMMAD RAFI ALDAN PRATAMA 2255201187</small>
+</h1>
+
+<div class="container">
+
+<!-- PANEL KIRI -->
+<div class="panel">
+
+<select id="method" onchange="updateUI()">
+    <option>Caesar</option>
+    <option>Vigenere</option>
+    <option>Hill</option>
+    <option>RSA</option>
+    <option>RSA Dokumen</option>
+    <option>AES</option>
+    <option>AES Dokumen</option>
+</select>
+
+<textarea id="inputText" rows="6" placeholder="Masukkan teks..."></textarea>
+
+<input id="key" placeholder="Shift / AES Key (16 karakter)">
+<input id="vigKey" placeholder="Vigenere Key" class="hidden">
+
+<input id="p" placeholder="Bilangan Prima p" class="hidden">
+<input id="q" placeholder="Bilangan Prima q" class="hidden">
+
+<div id="hill" class="grid2 hidden">
+    <input id="h1" placeholder="a">
+    <input id="h2" placeholder="b">
+    <input id="h3" placeholder="c">
+    <input id="h4" placeholder="d">
+</div>
+
+<input type="file" id="fileInput" accept=".txt" class="hidden">
+
+<button onclick="process('encrypt')">🔐 Enkripsi</button>
+<button onclick="process('decrypt')" class="secondary">🔓 Dekripsi</button>
+<button onclick="downloadResult()">💾 Download Hasil</button>
+
+</div>
+
+<!-- PANEL KANAN -->
+<div class="panel">
+<h3>Hasil Output</h3>
+<textarea id="output" rows="25"></textarea>
+</div>
+
+</div>
+
+<script>
+// ================= UTIL =================
+const A = "A".charCodeAt(0);
+const charToNum = c => c.toUpperCase().charCodeAt(0)-A+1;
+const numToChar = n => String.fromCharCode((n-1)%26+A);
+
+// ================= CLASSIC =================
+function caesar(text,key,enc){
+    key=parseInt(key);
+    return [...text].map(c=>{
+        if(/[a-z]/i.test(c)){
+            let n=charToNum(c);
+            n=enc?(n+key-1)%26+1:(n-key-1+26)%26+1;
+            let r=numToChar(n);
+            return c===c.toLowerCase()?r.toLowerCase():r;
+        }
+        return c;
+    }).join("");
+}
+
+function vigenere(text,key,enc){
+    key=key.replace(/\s/g,"");
+    let j=0;
+    return [...text].map(c=>{
+        if(/[a-z]/i.test(c)){
+            let t=charToNum(c);
+            let k=charToNum(key[j%key.length]);
+            let n=enc?(t+k-1)%26+1:(t-k-1+26)%26+1;
+            j++;
+            let r=numToChar(n);
+            return c===c.toLowerCase()?r.toLowerCase():r;
+        }
+        return c;
+    }).join("");
+}
+
+// ================= HILL =================
+function hill(text,a,b,c,d,enc){
+    let det=(a*d-b*c)%26;
+    if(det<0)det+=26;
+    let inv=null;
+    for(let i=1;i<26;i++) if((det*i)%26===1) inv=i;
+    if(inv===null) return "❌ Matriks tidak invertible";
+
+    if(!enc){
+        [a,b,c,d]=[(d*inv)%26,(-b*inv+26)%26,(-c*inv+26)%26,(a*inv)%26];
+    }
+
+    let res="",buf=[];
+    for(let ch of text){
+        if(/[a-z]/i.test(ch)){
+            buf.push(charToNum(ch));
+            if(buf.length===2){
+                let x=(a*buf[0]+b*buf[1])%26;
+                let y=(c*buf[0]+d*buf[1])%26;
+                res+=numToChar(x||26)+numToChar(y||26);
+                buf=[];
+            }
+        }else res+=ch;
+    }
+    return res;
+}
+
+// ================= RSA (EDUKASI) =================
+function rsaEncrypt(text,e,n){
+    return [...text].map(c=>{
+        if(/[a-z]/i.test(c)) return (charToNum(c)**e)%n;
+        return c;
+    }).join(" ");
+}
+
+function rsaDecrypt(text,d,n){
+    return text.split(" ").map(c=>{
+        if(!isNaN(c)) return numToChar((c**d)%n);
+        return c;
+    }).join("");
+}
+
+// ================= AES (WEB CRYPTO) =================
+async function aesEncrypt(text,key){
+    const enc=new TextEncoder();
+    const iv=crypto.getRandomValues(new Uint8Array(16));
+    const k=await crypto.subtle.importKey(
+        "raw",enc.encode(key),"AES-CBC",false,["encrypt"]
+    );
+    const data=await crypto.subtle.encrypt(
+        {name:"AES-CBC",iv},k,enc.encode(text)
+    );
+    return btoa(String.fromCharCode(...iv,...new Uint8Array(data)));
+}
+
+async function aesDecrypt(data,key){
+    const raw=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const iv=raw.slice(0,16);
+    const encData=raw.slice(16);
+    const dec=new TextDecoder();
+    const k=await crypto.subtle.importKey(
+        "raw",new TextEncoder().encode(key),"AES-CBC",false,["decrypt"]
+    );
+    const res=await crypto.subtle.decrypt(
+        {name:"AES-CBC",iv},k,encData
+    );
+    return dec.decode(res);
+}
+
+// ================= UI =================
+function updateUI(){
+    ["key","vigKey","p","q","hill","fileInput"].forEach(id=>{
+        document.getElementById(id).classList.add("hidden");
+    });
+    inputText.disabled=false;
+
+    let m=method.value;
+    if(m==="Caesar"||m==="AES") key.classList.remove("hidden");
+    if(m==="Vigenere") vigKey.classList.remove("hidden");
+    if(m==="Hill") hill.classList.remove("hidden");
+    if(m.startsWith("RSA")){
+        p.classList.remove("hidden");
+        q.classList.remove("hidden");
+    }
+    if(m.includes("Dokumen")){
+        fileInput.classList.remove("hidden");
+        inputText.disabled=true;
+    }
+}
+
+async function process(mode){
+    let m=method.value;
+    let text=inputText.value;
+
+    if(m.includes("Dokumen")){
+        const f=fileInput.files[0];
+        if(!f) return alert("Pilih file dulu!");
+        text=await f.text();
+    }
+
+    if(m==="Caesar") output.value=caesar(text,key.value,mode==="encrypt");
+    else if(m==="Vigenere") output.value=vigenere(text,vigKey.value,mode==="encrypt");
+    else if(m==="Hill")
+        output.value=hill(text,+h1.value,+h2.value,+h3.value,+h4.value,mode==="encrypt");
+    else if(m.startsWith("RSA")){
+        let n=p.value*q.value;
+        output.value=mode==="encrypt"?rsaEncrypt(text,3,n):rsaDecrypt(text,7,n);
+    }
+    else if(m.startsWith("AES")){
+        if(key.value.length!==16) return alert("AES key harus 16 karakter");
+        output.value=mode==="encrypt"?await aesEncrypt(text,key.value):await aesDecrypt(text,key.value);
+    }
+}
+
+function downloadResult(){
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([output.value]));
+    a.download="hasil.txt";
+    a.click();
+}
+updateUI();
+</script>
+
+</body>
+</html>
